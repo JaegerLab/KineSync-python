@@ -1,0 +1,31 @@
+[project]
+name = "kinesync"
+version = "0.1.0"
+description = "Align electrophysiology, video and pose tracking recorded during behavior"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = [
+    "numpy",
+    "PySide6",
+    "pyqtgraph",
+    "av",
+    "neo",
+    "scipy",
+    "h5py",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.gui-scripts]
+kinesync = "kinesync.__main__:main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["kinesync*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
