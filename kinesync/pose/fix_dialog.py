@@ -41,28 +41,38 @@ class PoseFixDialog(QDialog):
         b = QPushButton("Auto seed width")
         b.clicked.connect(self.auto_width)
         g.addWidget(b, 1, 1)
+        # fill missing frames (NaN) by the interpolation; applies at once
+        self.fill_gaps = QCheckBox("Fill gaps")
+        self.fill_gaps.setToolTip("Interpolate across missing (NaN) frames too")
+        self.fill_gaps.toggled.connect(self._fill_gaps_changed)
+        g.addWidget(self.fill_gaps, 2, 0, 1, 2)
         b = QPushButton("Preview")
         b.clicked.connect(self.preview)
-        g.addWidget(b, 2, 0)
+        g.addWidget(b, 3, 0)
         b = QPushButton("Save As")
         b.clicked.connect(lambda: self.save_as())
-        g.addWidget(b, 2, 1)
+        g.addWidget(b, 3, 1)
 
         self.show_labels = QCheckBox("Show segment labels")
         self.show_attn = QCheckBox("Show attention signs")
         for c in (self.show_labels, self.show_attn):
             c.setEnabled(False)
             c.toggled.connect(self._show_changed)
-        g.addWidget(self.show_labels, 3, 0)
-        g.addWidget(self.show_attn, 3, 1)
+        g.addWidget(self.show_labels, 4, 0)
+        g.addWidget(self.show_attn, 4, 1)
         self.status = QLabel("")
         self.status.setWordWrap(True)
-        g.addWidget(self.status, 4, 0, 1, 2)
-        g.addWidget(QLabel(HELP), 5, 0, 1, 2)
+        g.addWidget(self.status, 5, 0, 1, 2)
+        g.addWidget(QLabel(HELP), 6, 0, 1, 2)
 
         pose = self.session.pose
         if pose is not None and pose.has_preview(pose.seg_bodypart):   # window re-opened
             self._enable_checks(pose.show_labels, pose.show_attn)
+            self.fill_gaps.blockSignals(True)
+            self.fill_gaps.setChecked(pose.fill_gaps)
+            self.fill_gaps.blockSignals(False)
+        elif pose is not None:
+            pose.fill_gaps = False
         self.auto_thresh()
         self.auto_width()
 
@@ -121,6 +131,7 @@ class PoseFixDialog(QDialog):
                 warnings.simplefilter("ignore")
                 _, _, _, seg = pose_fix(*pose.xy(part), thr, width)
             pose.seg, pose.seg_bodypart, pose.point_edit = seg, part, None
+            pose.fill_gaps = self.fill_gaps.isChecked()
             pose.refresh_preview()
         finally:
             QApplication.restoreOverrideCursor()
@@ -131,6 +142,16 @@ class PoseFixDialog(QDialog):
         self.status.setText(f"{seg.n} segments, {good} good ({int((seg.flag == 2).sum())} seeds), "
                             f"{int(seg.conflict.sum())} conflicts.")
         self.session.pose_changed.emit("preview")
+
+    def _fill_gaps_changed(self, on: bool):
+        """Redraw the preview with or without the gaps filled."""
+        pose = self.session.pose
+        if pose is None:
+            return
+        pose.fill_gaps = on
+        if pose.seg is not None and pose.temp is not None:
+            pose.refresh_preview()
+            self.session.pose_changed.emit("preview")
 
     def _show_changed(self):
         pose = self.session.pose

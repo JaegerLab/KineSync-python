@@ -82,7 +82,7 @@ def _pose_dict(pose):
                             suggestion=s.suggestion, suggest_at=s.suggest_at, n_frames=s.n_frames,
                             jump_thresh=s.jump_thresh, seed_width=s.seed_width,
                             params=list(pose.preview_params), show_labels=pose.show_labels,
-                            show_attn=pose.show_attn)
+                            show_attn=pose.show_attn, fill_gaps=pose.fill_gaps)
     return d
 
 
@@ -109,6 +109,7 @@ def _pose_from_dict(d):
         pose.preview_params = tuple(p.get("params", (np.nan, np.nan)))
         pose.show_labels = bool(p.get("show_labels", True))
         pose.show_attn = bool(p.get("show_attn", True))
+        pose.fill_gaps = bool(p.get("fill_gaps", False))
     return pose
 
 

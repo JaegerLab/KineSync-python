@@ -87,6 +87,25 @@ def test_runs_interpolated_separately():
     np.testing.assert_array_equal(xf[5:], x[5:])
 
 
+def test_fill_gaps():
+    x = np.array([1, 2, 3, np.nan, np.nan, 6, 7, 8], float)
+    y = np.zeros(8)
+    mask = np.ones(8, bool)
+    mask[3:5] = False
+    seg = build_segments(x, y, 10, seed_width=2)
+    seg.flag[:] = SEED
+    e = PointEdit.empty(8)
+    e.remove(6)
+    xf, _, p, present = apply_point_edits(x, y, mask, seg, e, fill_gaps=True)
+    np.testing.assert_allclose(xf[[3, 4, 6]], [4, 5, 7])     # gap and removed point filled
+    np.testing.assert_array_equal(p[[3, 4, 6]], [0, 0, 0])   # no data there
+    assert not present[3] and not present[6]
+    xf, *_ = apply_point_edits(x, y, mask, seg, e)            # default: gaps stay NaN
+    assert np.all(np.isnan(xf[[3, 4, 6]]))
+    xf, *_ = apply_point_edits(x, y, np.zeros(8, bool), fill_gaps=True)   # nothing to anchor
+    np.testing.assert_array_equal(np.isnan(xf), np.isnan(x))
+
+
 def test_point_edits_and_likelihood():
     x, y, _ = lick_trace()
     _, _, mask, seg = pose_fix(x, y, 30, 5)

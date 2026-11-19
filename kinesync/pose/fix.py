@@ -499,7 +499,8 @@ class PointEdit:
         self.removed[frame] = True
 
 
-def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit | None = None):
+def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit | None = None,
+                      fill_gaps: bool = False):
     """Fixed trace from good frames and point edits: (x_fix, y_fix, p, present).
 
     A frame is missing if it has no point (raw NaN and none added) or the
@@ -507,6 +508,10 @@ def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit |
     Each run of present frames is interpolated on its own (pchip) through its
     anchors: good frames and added points. A run with no anchor keeps its raw
     values. p: seg_likelihood, 1 at added points, NaN at missing frames.
+
+    fill_gaps: the whole trace is one run, so missing frames are filled by
+    the interpolation too (likelihood 0: no data there). Without any anchor
+    the trace is left as it is.
     """
     x = np.asarray(x, float)
     y = np.asarray(y, float)
@@ -522,7 +527,12 @@ def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit |
 
     x_fix = np.full(n, np.nan)
     y_fix = np.full(n, np.nan)
-    d = np.diff(np.concatenate([[0], present.astype(int), [0]]))
+    if fill_gaps:
+        runs = np.ones(n, bool)                  # one run: gaps are filled
+        xe[~present] = ye[~present] = np.nan     # removed points are not kept
+    else:
+        runs = present
+    d = np.diff(np.concatenate([[0], runs.astype(int), [0]]))
     for rs, re in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1) - 1):
         fr = np.arange(rs, re + 1)
         g = anchor[fr]
@@ -533,4 +543,5 @@ def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit |
     p = np.full(n, np.nan) if seg is None else seg_likelihood(seg)
     p[added] = 1.0
     p[~present] = np.nan
+    p[~present & np.isfinite(x_fix)] = 0.0       # filled gap: no data there
     return x_fix, y_fix, p, present

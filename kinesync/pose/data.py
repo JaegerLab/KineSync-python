@@ -37,6 +37,7 @@ class PoseData:
         self.preview_params = (np.nan, np.nan)
         self.show_labels = True
         self.show_attn = True
+        self.fill_gaps = False                       # Pose Fix "Fill gaps"
 
     @property
     def n_frames(self) -> int:
@@ -57,11 +58,13 @@ class PoseData:
                 and self.seg.n_frames == self.n_frames)
 
     def refresh_preview(self):
-        """Rebuild the previewed trace from the segments and point edits."""
+        """Rebuild the previewed trace from the segments and point edits
+        (filling the missing frames if fill_gaps)."""
         x, y = self.xy(self.seg_bodypart)
         if self.point_edit is None:
             self.point_edit = PointEdit.empty(self.n_frames)
-        tx, ty, p, _ = apply_point_edits(x, y, self.seg.mask(), self.seg, self.point_edit)
+        tx, ty, p, _ = apply_point_edits(x, y, self.seg.mask(), self.seg, self.point_edit,
+                                         self.fill_gaps)
         self.temp = np.column_stack([tx, ty, p])
 
     def clear_preview(self):
