@@ -1,5 +1,5 @@
 """Pose data: body-part trajectories (x, y, likelihood per frame), file
-reading (DeepLabCut csv/h5, markerpos .mat, SLEAP via DLC csv) and saving."""
+reading (DeepLabCut csv/h5, markerpos .mat, SLEAP csv) and saving."""
 from __future__ import annotations
 
 import csv
@@ -117,12 +117,90 @@ def _load_numbers(filename, skip, ncols):
     return data
 
 
+def _frame_numbers(filename: str, skip: int, col0: np.ndarray) -> np.ndarray:
+    """0-based frame numbers from the index column. Numbers are used as they
+    are; image names (DLC labeled-data style, e.g. labeled-data/.../img0042.png)
+    give the number at the end of the name. Otherwise rows are frames 0..n-1."""
+    n = col0.size
+    if np.all(np.isfinite(col0)):
+        return col0.astype(int)
+    with open(filename, newline="", encoding="utf-8-sig") as fh:
+        names = [r[0] if r else "" for r in csv.reader(fh)][skip:]
+    nums = [re.search(r"(\d+)\D*$", s) for s in names]
+    if len(nums) == n and all(nums):
+        frames = np.array([int(m.group(1)) for m in nums])
+        if np.unique(frames).size == n:
+            return frames
+    return np.arange(n)
+
+
+def read_sleap_csv(filename: str) -> PoseData:
+    """SLEAP's own csv export: one header row track, frame_idx, instance.score,
+    <part>.score, <part>.x, <part>.y, ... and one row per instance. With one
+    track, untracked rows (e.g. user-labeled frames) join it; with several,
+    each body part is named <track>_<part>. Where a frame has more than one
+    instance of a track, the user-labeled one (no score) or the one with the
+    highest instance score is kept. User-labeled points get likelihood 1."""
+    with open(filename, newline="", encoding="utf-8-sig") as fh:
+        reader = csv.reader(fh)
+        header = [h.strip() for h in next(reader)]
+        rows = [r for r in reader if r]
+    if "frame_idx" not in header:
+        raise PoseReadError("Not a SLEAP csv file (no 'frame_idx' column).")
+    col = {h: i for i, h in enumerate(header)}
+    names = [h[:-2] for h in header if h.endswith(".x") and h[:-2] + ".y" in col]
+    if not names:
+        raise PoseReadError("No body parts (<part>.x, <part>.y columns) in this SLEAP csv.")
+
+    def num(r, c):
+        try:
+            return float(r[c]) if c is not None and c < len(r) and r[c] != "" else np.nan
+        except ValueError:
+            return np.nan
+
+    frame = np.array([int(float(r[col["frame_idx"]])) for r in rows], int)
+    track = [r[col["track"]].strip() if "track" in col and col["track"] < len(r) else "" for r in rows]
+    score = np.array([num(r, col.get("instance.score")) for r in rows])
+    rank = np.where(np.isnan(score), np.inf, score)            # user-labeled instances win
+    cells = [(col[p + ".x"], col[p + ".y"], col.get(p + ".score")) for p in names]
+    values = np.array([[num(r, c) for cx in cells for c in cx] for r in rows]).reshape(len(rows), len(names), 3)
+    lik = values[:, :, 2]
+    lik[np.isnan(lik) & ~np.isnan(values[:, :, 0])] = 1.0
+
+    tracks = list(dict.fromkeys(t for t in track if t))
+    if len(tracks) <= 1:
+        groups, prefixes = np.zeros(len(rows), int), [""]
+    else:
+        keys = tracks + ["untracked"]
+        groups = np.array([keys.index(t) if t else len(tracks) for t in track], int)
+        prefixes = [k + "_" for k in keys]
+    frames = np.unique(frame)
+    pos = np.searchsorted(frames, frame)
+    parts: dict[str, np.ndarray] = {}
+    for g, prefix in enumerate(prefixes):
+        rows_g = np.flatnonzero(groups == g)
+        if rows_g.size == 0:
+            continue
+        rows_g = rows_g[np.argsort(-rank[rows_g], kind="stable")]       # best first
+        _, first = np.unique(pos[rows_g], return_index=True)
+        best = rows_g[first]
+        for k, name in enumerate(names):
+            arr = np.full((frames.size, 3), np.nan)
+            arr[pos[best]] = values[best, k]
+            parts[prefix + name] = arr
+    return PoseData(parts, filename, "SLEAP", frames)
+
+
 def read_csv(filename: str) -> PoseData:
-    """DeepLabCut csv: header rows scorer, (individuals,) bodyparts, coords."""
+    """DeepLabCut csv: header rows scorer, (individuals,) bodyparts, coords;
+    or SLEAP's own csv (one header row starting with track / frame_idx)."""
     with open(filename, newline="", encoding="utf-8-sig") as fh:
         rows = [r for _, r in zip(range(4), csv.reader(fh))]
+    if rows and "frame_idx" in [h.strip() for h in rows[0]]:
+        return read_sleap_csv(filename)
     if len(rows) < 3 or rows[0][0] != "scorer":
-        raise PoseReadError("Not a DeepLabCut csv file (no 'scorer' header row).")
+        raise PoseReadError("Not a DeepLabCut or SLEAP csv file (no 'scorer' header row "
+                            "or 'frame_idx' column).")
     if rows[1][0] == "individuals":
         n_header = 4
         names = [f"{a}_{b}" for a, b in zip(rows[1], rows[2])]
@@ -132,7 +210,7 @@ def read_csv(filename: str) -> PoseData:
     coords = rows[n_header - 1]
     data = _load_numbers(filename, n_header, len(coords))
     has_index = coords[0] == "coords"
-    frames = data[:, 0].astype(int) if has_index else np.arange(data.shape[0])
+    frames = _frame_numbers(filename, n_header, data[:, 0]) if has_index else np.arange(data.shape[0])
     first = 1 if has_index else 0
     parts: dict[str, np.ndarray] = {}
     for c in range(first, len(coords)):
