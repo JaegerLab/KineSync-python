@@ -200,9 +200,10 @@ class Recording:
                 for i, row in enumerate(self.channel_map["rows"])]
 
     def channel_order(self) -> list[int]:
-        """Channel indices in list order (sorted by the channel map column)."""
+        """Channel indices in list order: sorted by the channel map column
+        sort_by, or the analog channel order when sort_by is empty."""
         n = len(self.channel_names)
-        if not self.channel_map or not self.sort_by or self.sort_by == "Analog":
+        if not self.channel_map or self.sort_by not in self.channel_map["columns"]:
             return list(range(n))
         col = self.channel_map["columns"].index(self.sort_by)
         keys = [row[col] for row in self.channel_map["rows"]]

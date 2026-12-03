@@ -56,9 +56,11 @@ The mouse also pans (drag) and zooms (wheel) the plots. The ETA window has 💾 
 1. **Ephys:** `File > Open folder` (Intan `.rhd/.rhs` files or an Open Ephys
    Binary recording) or `File > Open File` (Intan files, or a KineSync ephys
    `.h5`). The digital channel menu draws a TTL line and shows its pulse count,
-   width and rate. **Load Channel Map** names the channels from a csv (one row
-   per channel, or two for differential recordings) and sorts them by a column.
-2. **Pre-Process** (optional): filter (4th-order Butterworth high / low / band
+   width and rate. **Load Channel Map** (below the channel list) names the
+   channels from a csv (one row per channel, or two for differential
+   recordings); the menu next to it sorts them by a column, and **Sort by:**
+   restores the recording order.
+2. **Preprocess** (optional): filter (4th-order Butterworth high / low / band
    pass / band stop, optionally zero-phase), rectify, smooth, down-sample.
    **Preview** one channel (orange), then **Apply & Close**: the result is
    *Processed 1* in the data-type list. ✕ deletes the selected type.

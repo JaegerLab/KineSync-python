@@ -1,6 +1,6 @@
 """Ephys window: one channel of one data type (Raw, Processed 1, ...), a
 digital channel on the right axis, behavior events, the shared time line and
-zoom; Pre-Process, Synchronize, channel map, Save and Open."""
+zoom; Preprocess, Synchronize, channel map, Save and Open."""
 from __future__ import annotations
 
 import os
@@ -59,7 +59,7 @@ class EphysViewer(ModuleWindow):
         grid = QGridLayout(central)
         self.setCentralWidget(central)
 
-        # row 0: info, Synchronize, digital channel, time, Pre-Process, type, delete
+        # row 0: info, Synchronize, digital channel, time, type, delete; Preprocess on the right
         row = QHBoxLayout()
         self.info = QLabel("No ephys data")
         row.addWidget(self.info, 1)
@@ -76,9 +76,6 @@ class EphysViewer(ModuleWindow):
         self.time_box.setFixedWidth(130)
         self.time_box.valueChanged.connect(self._time_typed)
         row.addWidget(self.time_box)
-        b = QPushButton("Pre-Process")
-        b.clicked.connect(self.open_prep)
-        row.addWidget(b)
         self.type_box = QComboBox()
         self.type_box.setMinimumWidth(110)
         self.type_box.setPlaceholderText("no data")
@@ -90,8 +87,8 @@ class EphysViewer(ModuleWindow):
         self.delete_btn.clicked.connect(self.delete_type)
         row.addWidget(self.delete_btn)
         grid.addLayout(row, 0, 0)
-        b = QPushButton("Load Channel Map")
-        b.clicked.connect(self.load_channel_map)
+        b = QPushButton("Preprocess")
+        b.clicked.connect(self.open_prep)
         grid.addWidget(b, 0, 1)
 
         # plot: data on the left axis, digital on the right axis
@@ -141,10 +138,15 @@ class EphysViewer(ModuleWindow):
         self.chan_list.currentRowChanged.connect(self._channel_selected)
         side.addWidget(self.chan_list, 1)
         sort_row = QHBoxLayout()
-        sort_row.addWidget(QLabel("Sort by:"))
+        b = QPushButton("Load Channel Map")
+        b.clicked.connect(self.load_channel_map)
+        sort_row.addWidget(b)
+        # "Sort by:" (data "") keeps the analog channel order; other items
+        # sort by that channel map column
         self.sort_box = QComboBox()
+        self.sort_box.addItem("Sort by:", "")
         self.sort_box.setEnabled(False)
-        self.sort_box.currentTextChanged.connect(self._sort_changed)
+        self.sort_box.currentIndexChanged.connect(self._sort_changed)
         sort_row.addWidget(self.sort_box, 1)
         side.addLayout(sort_row)
         side.addLayout(nav_buttons(self, self.plot, "ephys", self._zoom, self.full_view, self._data_range))
@@ -346,9 +348,11 @@ class EphysViewer(ModuleWindow):
         self.chan_list.blockSignals(False)
         self.sort_box.blockSignals(True)
         self.sort_box.clear()
+        self.sort_box.addItem("Sort by:", "")
         if rec is not None and rec.channel_map:
-            self.sort_box.addItems(["Analog"] + rec.channel_map["columns"])
-            self.sort_box.setCurrentText(rec.sort_by or "Analog")
+            for column in rec.channel_map["columns"]:
+                self.sort_box.addItem(column, column)
+            self.sort_box.setCurrentIndex(max(0, self.sort_box.findData(rec.sort_by)))
             self.sort_box.setEnabled(True)
         else:
             self.sort_box.setEnabled(False)
@@ -369,13 +373,13 @@ class EphysViewer(ModuleWindow):
         except (ValueError, OSError) as e:
             QMessageBox.warning(self, "Load Channel Map", str(e))
             return
-        rec.sort_by = rec.channel_map["columns"][0]
+        rec.sort_by = ""
         self._fill_channels()
 
-    def _sort_changed(self, column: str):
+    def _sort_changed(self, index: int):
         rec = self.session.ephys
-        if rec is not None and column:
-            rec.sort_by = column
+        if rec is not None and index >= 0:
+            rec.sort_by = self.sort_box.itemData(index) or ""
             self._fill_channels()
 
     # ---- data changed ---------------------------------------------------------------------------

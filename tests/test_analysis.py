@@ -192,6 +192,8 @@ def test_delete_type_and_channel_map(tmp_path):
     rec.channel_map = read_channel_map(str(f), 3)
     rec.sort_by = "Depth"
     assert rec.channel_order() == [1, 2, 0]
+    rec.sort_by = ""                                           # "Sort by:": recording order
+    assert rec.channel_order() == [0, 1, 2]
     assert rec.channel_labels()[0] == "C0, TA, 3"
     f.write_text("Muscle\nA\nA2\nB\nB2\nC\nC2\n")             # differential: every other row
     assert [r[0] for r in read_channel_map(str(f), 3)["rows"]] == ["A", "B", "C"]

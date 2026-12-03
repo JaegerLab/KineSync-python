@@ -1,4 +1,4 @@
-"""Ephys Pre-Process window (port of +Ephys/ephys_prep_GUI.m). The source is
+"""Ephys Preprocess window (port of +Ephys/ephys_prep_GUI.m). The source is
 the data type selected in the Ephys window when Preview or Apply is clicked;
 Apply adds a new processed type."""
 from __future__ import annotations
@@ -22,7 +22,7 @@ class PrepDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.session = s = Session.instance()
-        self.setWindowTitle("Ephys Pre-Process")
+        self.setWindowTitle("Ephys Preprocess")
         self.quiet = False      # True: no questions (scripted checks)
         g = QGridLayout(self)
         self.chk_filter = QCheckBox("Filter", checked=True)
@@ -135,17 +135,17 @@ class PrepDialog(QDialog):
         if p.get("DownSampleRate", 0) > src.sample_rate:
             problems.append(f"Down sample {p['DownSampleRate']:g} Hz")
         if problems:
-            QMessageBox.warning(self, "Pre-Process", f"{', '.join(problems)}: too high for the selected "
+            QMessageBox.warning(self, "Preprocess", f"{', '.join(problems)}: too high for the selected "
                                 f"data ({src.sample_rate:g} Hz, Nyquist {nyquist:g} Hz).")
             return False
         if "HighPassFreq" in p and "LowPassFreq" in p and p["HighPassFreq"] == p["LowPassFreq"]:
-            QMessageBox.warning(self, "Pre-Process", "High and Low must differ for a band filter.")
+            QMessageBox.warning(self, "Preprocess", "High and Low must differ for a band filter.")
             return False
         if "SmoothWindow" in p and "DownSampleRate" in p and not self.quiet:
             spacing = src.sample_rate / p["DownSampleRate"]
             if p["SmoothWindow"] < spacing:
                 answer = QMessageBox.warning(
-                    self, "Pre-Process",
+                    self, "Preprocess",
                     f"The {p['SmoothWindow']:g}-sample smooth window is shorter than the {spacing:g} samples "
                     f"between down-sampled points ({src.sample_rate:g} Hz to {p['DownSampleRate']:g} Hz), so "
                     "some samples are skipped and fast changes alias. Without Fast smooth, the window is "
@@ -167,7 +167,7 @@ class PrepDialog(QDialog):
         try:
             x, t = ephys_prep(src.channel(rec.selected_channel), src.t, p, src.sample_rate)
         except PrepError as e:
-            QMessageBox.warning(self, "Pre-Process", str(e))
+            QMessageBox.warning(self, "Preprocess", str(e))
             return
         finally:
             QApplication.restoreOverrideCursor()
@@ -184,7 +184,7 @@ class PrepDialog(QDialog):
         if not self._valid(src, p):
             return
         bar = QProgressDialog("Processing…", None, 0, src.n_channels, self)
-        bar.setWindowTitle("Pre-Process")
+        bar.setWindowTitle("Preprocess")
         bar.setMinimumDuration(300)
         bar.setWindowModality(Qt.WindowModal)
         QApplication.setOverrideCursor(Qt.WaitCursor)
@@ -197,7 +197,7 @@ class PrepDialog(QDialog):
                 x, t = ephys_prep(src.channel(i), src.t, p, src.sample_rate)
                 cols.append(x.astype(np.float32))
         except PrepError as e:
-            QMessageBox.warning(self, "Pre-Process", str(e))
+            QMessageBox.warning(self, "Preprocess", str(e))
             return
         finally:
             QApplication.restoreOverrideCursor()
