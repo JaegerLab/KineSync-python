@@ -170,16 +170,18 @@ def save_figure(parent, plot_widget, name: str):
 
 
 def nav_buttons(parent, plot_widget, name: str, zoom, full_view, data_range):
-    """The buttons under a time plot: < + − > Full 💾.
+    """The buttons under a time plot: 🔍+ 🔍- ⏪ ⏩ 🔄 💾.
     zoom(action) for 'in'/'out'; data_range() -> (first, last time) or None."""
     from PySide6.QtWidgets import QHBoxLayout, QPushButton
     vb = plot_widget.getPlotItem().getViewBox()
 
     def shift(direction):
+        """Pan by half a zoom window."""
         rng = data_range()
         a, b = vb.viewRange()[0]
         w = b - a
-        a, b = a + direction * w, b + direction * w
+        step = direction * w / 2
+        a, b = a + step, b + step
         if rng is not None:                  # stop at the ends of the data, keeping the width
             lo, hi = rng
             if b > hi:
@@ -190,16 +192,16 @@ def nav_buttons(parent, plot_widget, name: str, zoom, full_view, data_range):
 
     row = QHBoxLayout()
     row.setSpacing(3)
-    for text, tip, fn in (("<", "Back one zoom window", lambda: shift(-1)),
-                          ("+", "Zoom in", lambda: zoom("in")),
-                          ("−", "Zoom out", lambda: zoom("out")),
-                          (">", "Forward one zoom window", lambda: shift(1)),
-                          ("Full", "Show everything", full_view),
+    for text, tip, fn in (("🔍+", "Zoom in", lambda: zoom("in")),
+                          ("🔍-", "Zoom out", lambda: zoom("out")),
+                          ("⏪", "Back half a zoom window", lambda: shift(-1)),
+                          ("⏩️", "Forward half a zoom window", lambda: shift(1)),
+                          ("🔄", "Show everything", full_view),
                           ("💾", "Save figure (PNG, JPG, TIF, SVG, PDF)",
                            lambda: save_figure(parent, plot_widget, name))):
         b = QPushButton(text)
         b.setToolTip(tip)
-        b.setFixedWidth(40 if text == "Full" else 28)
+        b.setFixedWidth(40 if text.startswith("🔍") else 32)
         b.clicked.connect(fn)
         row.addWidget(b)
     return row
