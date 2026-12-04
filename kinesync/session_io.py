@@ -82,7 +82,8 @@ def _pose_dict(pose):
                             suggestion=s.suggestion, suggest_at=s.suggest_at, n_frames=s.n_frames,
                             jump_thresh=s.jump_thresh, seed_width=s.seed_width,
                             params=list(pose.preview_params), show_labels=pose.show_labels,
-                            show_attn=pose.show_attn, fill_gaps=pose.fill_gaps)
+                            show_attn=pose.show_attn, fill_gaps=pose.fill_gaps,
+                            max_gap=0 if pose.max_gap is None else int(pose.max_gap))
     return d
 
 
@@ -110,6 +111,7 @@ def _pose_from_dict(d):
         pose.show_labels = bool(p.get("show_labels", True))
         pose.show_attn = bool(p.get("show_attn", True))
         pose.fill_gaps = bool(p.get("fill_gaps", False))
+        pose.max_gap = int(p.get("max_gap", 0)) or None      # 0: no limit
     return pose
 
 

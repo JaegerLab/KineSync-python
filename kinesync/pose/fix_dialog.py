@@ -6,7 +6,7 @@ import warnings
 import numpy as np
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDoubleSpinBox, QGridLayout,
-                               QInputDialog, QLabel, QMessageBox, QPushButton, QSpinBox)
+                               QHBoxLayout, QInputDialog, QLabel, QMessageBox, QPushButton, QSpinBox)
 
 from ..session import Session
 from .fix import auto_jump_threshold, auto_seed_width, pose_fix
@@ -45,7 +45,22 @@ class PoseFixDialog(QDialog):
         self.fill_gaps = QCheckBox("Fill gaps")
         self.fill_gaps.setToolTip("Interpolate across missing (NaN) frames too")
         self.fill_gaps.toggled.connect(self._fill_gaps_changed)
-        g.addWidget(self.fill_gaps, 2, 0, 1, 2)
+        # "Up to": fill only the gaps up to the max gap
+        self.gap_limit = QCheckBox("Up to")
+        self.gap_limit.setToolTip("Fill only the gaps up to the max gap")
+        self.gap_limit.toggled.connect(self._fill_gaps_changed)
+        self.gap_width = QSpinBox(minimum=1, maximum=10 ** 8, value=4)
+        self.gap_width.setPrefix("Max gap: ")
+        self.gap_width.setSuffix(" frame")
+        self.gap_width.valueChanged.connect(self._fill_gaps_changed)
+        row = QHBoxLayout()
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.fill_gaps)
+        row.addWidget(self.gap_limit)
+        row.addStretch()
+        g.addLayout(row, 2, 0)
+        g.addWidget(self.gap_width, 2, 1)
+        self._enable_gap_limit()
         b = QPushButton("Preview")
         b.clicked.connect(self.preview)
         g.addWidget(b, 3, 0)
@@ -68,11 +83,18 @@ class PoseFixDialog(QDialog):
         pose = self.session.pose
         if pose is not None and pose.has_preview(pose.seg_bodypart):   # window re-opened
             self._enable_checks(pose.show_labels, pose.show_attn)
-            self.fill_gaps.blockSignals(True)
+            for w in (self.fill_gaps, self.gap_limit, self.gap_width):
+                w.blockSignals(True)
             self.fill_gaps.setChecked(pose.fill_gaps)
-            self.fill_gaps.blockSignals(False)
+            self.gap_limit.setChecked(pose.max_gap is not None)
+            if pose.max_gap is not None:
+                self.gap_width.setValue(int(pose.max_gap))
+            for w in (self.fill_gaps, self.gap_limit, self.gap_width):
+                w.blockSignals(False)
+            self._enable_gap_limit()
         elif pose is not None:
             pose.fill_gaps = False
+            pose.max_gap = None
         self.auto_thresh()
         self.auto_width()
 
@@ -131,7 +153,7 @@ class PoseFixDialog(QDialog):
                 warnings.simplefilter("ignore")
                 _, _, _, seg = pose_fix(*pose.xy(part), thr, width)
             pose.seg, pose.seg_bodypart, pose.point_edit = seg, part, None
-            pose.fill_gaps = self.fill_gaps.isChecked()
+            self._set_fill_gaps(pose)
             pose.refresh_preview()
         finally:
             QApplication.restoreOverrideCursor()
@@ -143,12 +165,23 @@ class PoseFixDialog(QDialog):
                             f"{int(seg.conflict.sum())} conflicts.")
         self.session.pose_changed.emit("preview")
 
-    def _fill_gaps_changed(self, on: bool):
+    def _enable_gap_limit(self):
+        """The "Up to" box and the max gap are used only with Fill gaps."""
+        on = self.fill_gaps.isChecked()
+        self.gap_limit.setEnabled(on)
+        self.gap_width.setEnabled(on)
+
+    def _set_fill_gaps(self, pose):
+        pose.fill_gaps = self.fill_gaps.isChecked()
+        pose.max_gap = self.gap_width.value() if self.gap_limit.isChecked() else None
+
+    def _fill_gaps_changed(self, *_):
         """Redraw the preview with or without the gaps filled."""
+        self._enable_gap_limit()
         pose = self.session.pose
         if pose is None:
             return
-        pose.fill_gaps = on
+        self._set_fill_gaps(pose)
         if pose.seg is not None and pose.temp is not None:
             pose.refresh_preview()
             self.session.pose_changed.emit("preview")

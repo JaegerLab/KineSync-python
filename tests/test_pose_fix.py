@@ -104,6 +104,11 @@ def test_fill_gaps():
     assert np.all(np.isnan(xf[[3, 4, 6]]))
     xf, *_ = apply_point_edits(x, y, np.zeros(8, bool), fill_gaps=True)   # nothing to anchor
     np.testing.assert_array_equal(np.isnan(xf), np.isnan(x))
+    # "<=": only gaps up to max_gap frames are filled
+    xf, *_ = apply_point_edits(x, y, mask, seg, e, fill_gaps=True, max_gap=1)
+    assert np.all(np.isnan(xf[[3, 4]])) and xf[6] == 7      # 2-frame gap kept, 1-frame filled
+    xf, *_ = apply_point_edits(x, y, mask, seg, e, fill_gaps=True, max_gap=2)
+    np.testing.assert_allclose(xf[[3, 4, 6]], [4, 5, 7])
 
 
 def test_point_edits_and_likelihood():

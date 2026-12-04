@@ -500,7 +500,7 @@ class PointEdit:
 
 
 def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit | None = None,
-                      fill_gaps: bool = False):
+                      fill_gaps: bool = False, max_gap: int | None = None):
     """Fixed trace from good frames and point edits: (x_fix, y_fix, p, present).
 
     A frame is missing if it has no point (raw NaN and none added) or the
@@ -511,7 +511,9 @@ def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit |
 
     fill_gaps: the whole trace is one run, so missing frames are filled by
     the interpolation too (likelihood 0: no data there). Without any anchor
-    the trace is left as it is.
+    the trace is left as it is. max_gap (None: all): with fill_gaps, only gaps
+    of at most max_gap missing frames are filled; longer gaps stay NaN and
+    split the trace into runs.
     """
     x = np.asarray(x, float)
     y = np.asarray(y, float)
@@ -530,6 +532,11 @@ def apply_point_edits(x, y, mask, seg: Segments | None = None, edit: PointEdit |
     if fill_gaps:
         runs = np.ones(n, bool)                  # one run: gaps are filled
         xe[~present] = ye[~present] = np.nan     # removed points are not kept
+        if max_gap is not None:                  # but not the gaps wider than max_gap
+            d = np.diff(np.concatenate([[0], (~present).astype(int), [0]]))
+            for gs, ge in zip(np.flatnonzero(d == 1), np.flatnonzero(d == -1)):
+                if ge - gs > max_gap:
+                    runs[gs:ge] = False
     else:
         runs = present
     d = np.diff(np.concatenate([[0], runs.astype(int), [0]]))
